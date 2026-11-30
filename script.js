@@ -326,22 +326,23 @@
       return st;
     }
 
+    /* Глубина по полосам: вытяжка пачки масштаба s уходит до 0.52*s. Следующий ряд стоит ДАЛЬШЕ конца
+       вытяжек переднего (1 -> 0.46 -> 0.22 -> 0.105), а по ширине (X в мировых единицах) - в просветах
+       между пачками переднего ряда. Тогда ни одна пачка не стоит внутри чужой вытяжки и не выглядывает из-за неё. */
     var order = ['tube', 'rebar', 'pipes', 'ibeam', 'sheet', 'channel', 'angle'], n = 0, X, sx;
-    /* дальние ряды - без действия */
-    for (X = -6400; X <= 6400; X += 640) { sx = vx + (X + 180) * .2; if (sx > -80 && sx < W + 80) mkStack(far, order[(n++) % 7], X + 180, .2, 'stk pl-far', false); }
+    var S1 = 1, S2 = .46, S3 = .22, S4 = .105;
+    for (X = -12800; X <= 12800; X += 1280) { sx = vx + X * S4; if (sx > -60 && sx < W + 60) mkStack(far, order[(n++) % 7], X, S4, 'stk pl-far', false); }
     far.appendChild(tk);
-    for (X = -4140; X <= 4140; X += 460) { sx = vx + (X - 90) * .34; if (sx > -90 && sx < W + 90) mkStack(mid, order[(n++ + 3) % 7], X - 90, .34, 'stk pl-mid', false); }
+    for (X = -6200; X <= 6200; X += 640) { sx = vx + (X + 320) * S3; if (sx > -70 && sx < W + 70) mkStack(mid, order[(n++ + 3) % 7], X + 320, S3, 'stk pl-mid', false); }
 
-    /* ближние ряды */
-    /* позиции задаются на экране (сх = X * s): задний ряд стоит строго в просветах переднего,
-       иначе пачки и их вытяжки налезают друг на друга */
+    /* ближние ряды: X - мировая координата, на экране она умножается на масштаб */
     var plan = mob ?
-      [['channel', -106, .46], ['angle', 106, .46], ['tube', -212, .72], ['ibeam', 0, .72], ['sheet', 212, .72], ['rebar', -106, 1], ['pipes', 106, 1]] :
-      [['sheet', -560, .78], ['channel', -160, .78], ['angle', 240, .78], ['tube', -760, 1], ['rebar', -360, 1], ['pipes', 40, 1], ['ibeam', 440, 1]];
-    var items = plan.map(function (p) { return { type: p[0], X: p[1] / p[2], s: p[2], inter: true }; });
+      [['tube', -212, S2], ['ibeam', 0, S2], ['sheet', 212, S2], ['channel', -424, S2], ['angle', 424, S2], ['rebar', -106, S1], ['pipes', 106, S1]] :
+      [['sheet', -560, S2], ['channel', -160, S2], ['angle', 240, S2], ['tube', -760, S1], ['rebar', -360, S1], ['pipes', 40, S1], ['ibeam', 440, S1]];
+    var items = plan.map(function (p) { return { type: p[0], X: p[1], s: p[2], inter: true }; });
     if (!mob) {
-      for (sx = 240 - 400 * 9; sx <= 4000; sx += 400) { if ((sx < -560 || sx > 240) && vx + sx > -120 && vx + sx < W + 120) items.push({ type: order[(n++) % 7], X: sx / .78, s: .78, inter: false }); }
-      for (X = 40 - 400 * 9; X <= 4000; X += 400) { sx = vx + X; if ((X < -760 || X > 440) && sx > -160 && sx < W + 160) items.push({ type: order[(n++ + 2) % 7], X: X, s: 1, inter: false }); }
+      for (X = 240 - 400 * 14; X <= 6000; X += 400) { sx = vx + X * S2; if ((X < -560 || X > 240) && sx > -90 && sx < W + 90) items.push({ type: order[(n++) % 7], X: X, s: S2, inter: false }); }
+      for (X = 40 - 400 * 9; X <= 4000; X += 400) { sx = vx + X; if ((X < -760 || X > 440) && sx > -160 && sx < W + 160) items.push({ type: order[(n++ + 2) % 7], X: X, s: S1, inter: false }); }
     }
     items.sort(function (a, b) { return a.s - b.s; });
     items.forEach(function (it, i) {
@@ -480,12 +481,31 @@
     }
   }
   function initReveals() {
-    $$('.rv').forEach(function (box) {
-      var kind = box.dataset.rv;
-      if (!hasGsap || RM) { rvApply(box, kind, 1); return; }
-      rvApply(box, kind, 0);
-      ScrollTrigger.create({ trigger: box, start: 'top 88%', end: 'top 28%', scrub: .5, onUpdate: function (s) { rvApply(box, kind, s.progress); }, onRefresh: function (s) { rvApply(box, kind, s.progress); } });
-    });
+    /* Раскрытие фото сквозь сечение: проигрывается целиком за ~1.1 с, когда кадр вошёл в экран на треть.
+       Раньше было привязано к прокрутке до 28% высоты окна - кадр всё время висел полураскрытым. */
+    var list = $$('.rv').map(function (box) { return { box: box, kind: box.dataset.rv, o: { p: 0 }, go: false }; });
+    if (!hasGsap || RM) { list.forEach(function (r) { rvApply(r.box, r.kind, 1); }); return; }
+    list.forEach(function (r) { rvApply(r.box, r.kind, 0); });
+    var q = false;
+    function check() {
+      q = false; var vh = window.innerHeight;
+      list.forEach(function (r) {
+        if (r.go) return;
+        var b = r.box.getBoundingClientRect();
+        if (!b.height) return;
+        if (b.bottom < 0) { r.go = true; r.o.p = 1; rvApply(r.box, r.kind, 1); return; }
+        if (b.top < vh - Math.min(b.height, vh) * .33) {
+          r.go = true;
+          gsap.to(r.o, { p: 1, duration: 1.1, ease: 'power2.inOut', onUpdate: function () { rvApply(r.box, r.kind, r.o.p); } });
+        }
+      });
+    }
+    function qc() { if (!q) { q = true; requestAnimationFrame(check); } }
+    window.addEventListener('scroll', qc, { passive: true });
+    window.addEventListener('resize', function () { list.forEach(function (r) { rvApply(r.box, r.kind, r.o.p); }); qc(); });
+    window.addEventListener('hashchange', qc);
+    window.addEventListener('load', qc);
+    qc();
   }
 
   /* ---------- листы ---------- */
@@ -504,7 +524,7 @@
     box.innerHTML = html + '</svg>';
     var gs = $$('.sh', box), set = function (p) { gs.forEach(function (g) { var k = +g.dataset.k; g.setAttribute('transform', 'translate(0 ' + f1(110 + k * (22 + 68 * p)) + ')'); }); };
     if (!hasGsap || RM) set(1);
-    else { set(0); ScrollTrigger.create({ trigger: box, start: 'top 85%', end: 'top 25%', scrub: .6, onUpdate: function (s) { set(eio(s.progress)); } }); }
+    else { set(0); ScrollTrigger.create({ trigger: box, start: 'top 90%', end: 'top 45%', scrub: .6, onUpdate: function (s) { set(eio(s.progress)); } }); }
     var lis = $$('[data-link="sheets"] li');
     var mark = function (k) {
       box.classList.toggle('has-on', k != null);
@@ -655,8 +675,31 @@
     if (!hasGsap || RM) { $$('.steps').forEach(function (s) { s.style.setProperty('--p', 1); $$('li', s).forEach(function (l) { l.classList.add('on'); }); }); return; }
     var E = 'power3.out';
     var fx = $$('.head h2,.head .lead,.plate h2,.plate .lead,.spec li,.parts li,.mat,.plate-cta,.cat-i,.acc-i,.terms-l>div,.num,.steps li,.formbox,.cont-r,.cont-b,.pin,.mk-txt,.mk-c,.rail-nav,.cut-txt>*,.terms-media .ph,.mq-row,.ftr-g');
-    fx.forEach(function (n) { n.classList.add('fx'); });
-    ScrollTrigger.batch(fx, { start: 'top 90%', once: true, onEnter: function (b) { gsap.to(b, { opacity: 1, y: 0, duration: .95, ease: E, stagger: .07, overwrite: true, clearProps: 'transform' }); } });
+    /* Появление: своя проверка видимости, а не ScrollTrigger.batch. Блок в экране - мягкий подъём на 14px,
+       блок выше экрана (прыжок по якорю) - показать сразу. Стили после анимации не сбрасываются в CSS-состояние,
+       поэтому текст не «падает» обратно вниз. */
+    var pend = fx.slice(), swQ = false;
+    gsap.set(fx, { opacity: 0, y: 14 });
+    function sweep() {
+      swQ = false; if (!pend.length) return;
+      var vh = window.innerHeight, now = [], above = [];
+      pend = pend.filter(function (el) {
+        var r = el.getBoundingClientRect();
+        if (!r.width && !r.height) return true;
+        if (r.bottom < 0) { above.push(el); return false; }
+        if (r.top < vh * .92) { now.push(el); return false; }
+        return true;
+      });
+      if (above.length) gsap.set(above, { opacity: 1, y: 0, overwrite: true });
+      if (now.length) gsap.to(now, { opacity: 1, y: 0, duration: .55, ease: 'power2.out', stagger: Math.min(.05, .35 / now.length), overwrite: true });
+    }
+    function qSweep() { if (!swQ) { swQ = true; requestAnimationFrame(sweep); } }
+    window.addEventListener('scroll', qSweep, { passive: true });
+    window.addEventListener('resize', qSweep);
+    window.addEventListener('hashchange', qSweep);
+    window.addEventListener('load', qSweep);
+    d.addEventListener('langchange', qSweep);
+    qSweep();
 
     $$('.extr').forEach(function (x) {
       gsap.fromTo($('.extr-bar', x), { scaleX: 0 }, { scaleX: 1, ease: 'none', scrollTrigger: { trigger: x, start: 'top 92%', end: 'top 45%', scrub: .6 } });
