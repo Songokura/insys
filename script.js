@@ -333,13 +333,15 @@
     for (X = -4140; X <= 4140; X += 460) { sx = vx + (X - 90) * .34; if (sx > -90 && sx < W + 90) mkStack(mid, order[(n++ + 3) % 7], X - 90, .34, 'stk pl-mid', false); }
 
     /* ближние ряды */
+    /* позиции задаются на экране (сх = X * s): задний ряд стоит строго в просветах переднего,
+       иначе пачки и их вытяжки налезают друг на друга */
     var plan = mob ?
-      [['channel', -112, .5], ['angle', 112, .5], ['tube', -208, .72], ['ibeam', 0, .72], ['sheet', 208, .72], ['rebar', -106, 1], ['pipes', 106, 1]] :
+      [['channel', -106, .46], ['angle', 106, .46], ['tube', -212, .72], ['ibeam', 0, .72], ['sheet', 212, .72], ['rebar', -106, 1], ['pipes', 106, 1]] :
       [['sheet', -560, .78], ['channel', -160, .78], ['angle', 240, .78], ['tube', -760, 1], ['rebar', -360, 1], ['pipes', 40, 1], ['ibeam', 440, 1]];
-    var items = plan.map(function (p) { return { type: p[0], X: p[1], s: p[2], inter: true }; });
+    var items = plan.map(function (p) { return { type: p[0], X: p[1] / p[2], s: p[2], inter: true }; });
     if (!mob) {
-      for (X = -160 - 400 * 8; X <= 4000; X += 400) { sx = vx + X * .78; if (Math.abs(X - 40) > 700 && sx > -120 && sx < W + 120) items.push({ type: order[(n++) % 7], X: X, s: .78, inter: false }); }
-      for (X = 40 - 400 * 8; X <= 4000; X += 400) { sx = vx + X; if ((X < -760 || X > 440) && sx > -160 && sx < W + 160) items.push({ type: order[(n++ + 2) % 7], X: X, s: 1, inter: false }); }
+      for (sx = 240 - 400 * 9; sx <= 4000; sx += 400) { if ((sx < -560 || sx > 240) && vx + sx > -120 && vx + sx < W + 120) items.push({ type: order[(n++) % 7], X: sx / .78, s: .78, inter: false }); }
+      for (X = 40 - 400 * 9; X <= 4000; X += 400) { sx = vx + X; if ((X < -760 || X > 440) && sx > -160 && sx < W + 160) items.push({ type: order[(n++ + 2) % 7], X: X, s: 1, inter: false }); }
     }
     items.sort(function (a, b) { return a.s - b.s; });
     items.forEach(function (it, i) {
@@ -679,7 +681,6 @@
         lis.forEach(function (l, i) { l.classList.toggle('on', s.progress >= i / lis.length - .01); });
       } });
     }
-    gsap.to('.ftr-word', { xPercent: -6, ease: 'none', scrollTrigger: { trigger: '.ftr', start: 'top bottom', end: 'bottom bottom', scrub: true } });
   }
 
   function introHero() {
@@ -699,7 +700,12 @@
   /* ---------- запуск ---------- */
   function start() {
     initScene();
-    introHero();
+    /* текст героя показываем, когда шрифты уже на месте: иначе строки режутся по запасному шрифту
+       и после подгрузки заголовок и лид прыгают вниз */
+    var heroShown = false;
+    function showHero() { if (heroShown) return; heroShown = true; root.classList.add('hero-on'); introHero(); }
+    if (d.fonts && d.fonts.ready) d.fonts.ready.then(showHero, showHero);
+    setTimeout(showHero, 1500);
     buildSheets();
     initReveals();
     initDraw();
