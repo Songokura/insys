@@ -246,7 +246,8 @@
     if (mob) {
       var tb = ($('.hero-in').getBoundingClientRect().bottom - r.top) / (r.height / H);
       hy = Math.min(690, Math.max(636, Math.round(tb + 84)));
-      G = Math.max(146, Math.min(186, 822 - hy));
+      var mb = $('.mbar'), mbh = mb && getComputedStyle(mb).display !== 'none' ? mb.offsetHeight + 14 : 0;
+      G = Math.max(100, Math.min(186, (r.height - mbh) / (r.height / H) - hy - 6));
     }
     SC.W = W; SC.H = H; SC.hy = hy; SC.vx = vx; SC.G = G; SC.u = r.height / H; SC.mob = mob; SC.rw = r.width;
     scene.style.setProperty('--hy', f1(hy / H * 100) + '%');
@@ -326,23 +327,18 @@
       return st;
     }
 
-    /* Глубина по полосам: вытяжка пачки масштаба s уходит до 0.52*s. Следующий ряд стоит ДАЛЬШЕ конца
-       вытяжек переднего (1 -> 0.46 -> 0.22 -> 0.105), а по ширине (X в мировых единицах) - в просветах
-       между пачками переднего ряда. Тогда ни одна пачка не стоит внутри чужой вытяжки и не выглядывает из-за неё. */
-    var order = ['tube', 'rebar', 'pipes', 'ibeam', 'sheet', 'channel', 'angle'], n = 0, X, sx;
-    var S1 = 1, S2 = .46, S3 = .22, S4 = .105;
-    for (X = -12800; X <= 12800; X += 1280) { sx = vx + X * S4; if (sx > -60 && sx < W + 60) mkStack(far, order[(n++) % 7], X, S4, 'stk pl-far', false); }
+    /* Один ряд пачек, каждая своего вида (без копий), равномерно по видимой ширине.
+       Дальних рядов нет: они давали наложения, «парящие» брусья и немые пачки без подписи.
+       На телефоне - две спереди и одна сзади в просвете: и по глубине, и на экране они не совпадают. */
     far.appendChild(tk);
-    for (X = -6200; X <= 6200; X += 640) { sx = vx + (X + 320) * S3; if (sx > -70 && sx < W + 70) mkStack(mid, order[(n++ + 3) % 7], X + 320, S3, 'stk pl-mid', false); }
-
-    /* ближние ряды: X - мировая координата, на экране она умножается на масштаб */
-    var plan = mob ?
-      [['tube', -212, S2], ['ibeam', 0, S2], ['sheet', 212, S2], ['channel', -424, S2], ['angle', 424, S2], ['rebar', -106, S1], ['pipes', 106, S1]] :
-      [['sheet', -560, S2], ['channel', -160, S2], ['angle', 240, S2], ['tube', -760, S1], ['rebar', -360, S1], ['pipes', 40, S1], ['ibeam', 440, S1]];
-    var items = plan.map(function (p) { return { type: p[0], X: p[1], s: p[2], inter: true }; });
-    if (!mob) {
-      for (X = 240 - 400 * 14; X <= 6000; X += 400) { sx = vx + X * S2; if ((X < -560 || X > 240) && sx > -90 && sx < W + 90) items.push({ type: order[(n++) % 7], X: X, s: S2, inter: false }); }
-      for (X = 40 - 400 * 9; X <= 4000; X += 400) { sx = vx + X; if ((X < -760 || X > 440) && sx > -160 && sx < W + 160) items.push({ type: order[(n++ + 2) % 7], X: X, s: S1, inter: false }); }
+    var items;
+    if (mob) {
+      items = [['ibeam', 0, .46], ['rebar', -140, 1], ['pipes', 140, 1]]
+        .map(function (p) { return { type: p[0], X: p[1], s: p[2], inter: true }; });
+    } else {
+      var types = ['tube', 'sheet', 'channel', 'rebar', 'angle', 'pipes', 'ibeam'];
+      var x0 = -vx + 110, x1 = W - vx - 110, step = (x1 - x0) / (types.length - 1);
+      items = types.map(function (t, i) { return { type: t, X: Math.round(x0 + step * i), s: 1, inter: true }; });
     }
     items.sort(function (a, b) { return a.s - b.s; });
     items.forEach(function (it, i) {
@@ -387,13 +383,20 @@
     var tw = tag.offsetWidth || 220, th = tag.offsetHeight || 90;
     var left = Math.max(12, Math.min(SC.rw - tw - 12, fx - 30)), top = ftop - th - 26;
     /* подпись не должна ложиться на заголовок, лид и кнопки героя (низкие окна ноутбука) */
-    var tb = tagsBox.getBoundingClientRect(), copy = $$('.hero-h,.hero-lead,.hero-btns,.hero-note').map(function (e) { return e.getBoundingClientRect(); });
+    var tb = tagsBox.getBoundingClientRect(), copy = $$('.hero-h,.hero-lead,.hero-btns,.hero-note,.mbar').map(function (e) { return e.getBoundingClientRect(); });
     function hit(l) { var x0 = tb.left + l, y0 = tb.top + top; return copy.some(function (r) { return r.width && x0 < r.right + 8 && x0 + tw > r.left - 8 && y0 < r.bottom + 8 && y0 + th > r.top - 8; }); }
+    var side = false;
     if (hit(left)) {
-      var cr = Math.max.apply(null, copy.map(function (r) { return r.right; })) - tb.left + 16;
-      if (cr + tw <= SC.rw - 12 && cr - 40 <= fx && !hit(cr)) left = cr;
+      /* сбоку от торца: справа, если помещается, иначе слева */
+      var hwp = t.w / 2 * sF * u, cy = (SC.hy + (SC.G - t.h / 2) * sF) * u;
+      top = cy - th / 2;
+      var lr = fx + hwp + 18, ll = fx - hwp - 18 - tw;
+      if (lr + tw <= SC.rw - 12 && !hit(lr)) { left = lr; side = 'r'; }
+      else if (ll >= 12 && !hit(ll)) { left = ll; side = 'l'; }
       else { st.g.classList.remove('on'); SC.active = null; tween(st, 'k', 1, .3); return false; }
     }
+    tag.classList.toggle('tag--side', !!side);
+    tag.classList.toggle('tag--side-l', side === 'l');
     tag.style.setProperty('--tx', Math.round(left) + 'px');
     tag.style.setProperty('--ty', Math.round(top) + 'px');
     tag.style.setProperty('--ax', Math.round(Math.max(10, Math.min(tw - 10, fx - left))) + 'px');
@@ -512,7 +515,7 @@
   function buildSheets() {
     var box = $('#sheets'); if (!box) return;
     var fills = ['url(#shA)', 'url(#shB)', 'url(#shC)', 'url(#shD)', 'url(#shE)'], html = '';
-    html += '<svg viewBox="0 0 600 590" fill="none"><defs>' +
+    html += '<svg viewBox="0 0 600 800" fill="none"><defs>' +
       '<linearGradient id="shA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#24426e"/><stop offset="1" stop-color="#12284a"/></linearGradient>' +
       '<pattern id="shB" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="matrix(.92 -.4 .92 .4 0 0)"><rect width="26" height="26" fill="#1b3559"/><ellipse cx="7" cy="7" rx="5.5" ry="1.8" fill="#6f8db8" transform="rotate(45 7 7)"/><ellipse cx="20" cy="20" rx="5.5" ry="1.8" fill="#6f8db8" transform="rotate(-45 20 20)"/></pattern>' +
       '<linearGradient id="shC" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9bcd6"/><stop offset=".5" stop-color="#7d95b6"/><stop offset="1" stop-color="#93a9c6"/></linearGradient>' +
@@ -522,7 +525,7 @@
       html += '<g class="sh" data-k="' + i + '"><path class="sh-edge" d="M80 0v9l220 95v-9zM520 0v9l-220 95v-9z"/><path class="sh-top" fill="' + fills[i] + '" d="M80 0 300 -95 520 0 300 95z"/></g>';
     }
     box.innerHTML = html + '</svg>';
-    var gs = $$('.sh', box), set = function (p) { gs.forEach(function (g) { var k = +g.dataset.k; g.setAttribute('transform', 'translate(0 ' + f1(110 + k * (22 + 68 * p)) + ')'); }); };
+    var gs = $$('.sh', box), set = function (p) { gs.forEach(function (g) { var k = +g.dataset.k; g.setAttribute('transform', 'translate(0 ' + f1(110 + k * (22 + 120 * p)) + ')'); }); };
     if (!hasGsap || RM) set(1);
     else { set(0); ScrollTrigger.create({ trigger: box, start: 'top 90%', end: 'top 45%', scrub: .6, onUpdate: function (s) { set(eio(s.progress)); } }); }
     var lis = $$('[data-link="sheets"] li');
