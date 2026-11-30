@@ -284,7 +284,7 @@
     /* грузовик */
     var ty = hy + G * .2, tk = el('g', { 'class': 's-truck', style: '--from:' + (-420) + 'px;--to:' + (W + 120) + 'px' }, far);
     tk.innerHTML = '<g transform="translate(0 ' + f1(ty) + ') scale(' + (mob ? .7 : 1) + ')">' +
-      '<polygon points="300,-34 520,-10 520,-4 300,-22" fill="url(#gCone)" opacity=".5" transform="rotate(0)"/>' +
+
       '<rect class="tp" x="14" y="-50" width="196" height="22" rx="3"/><path class="tp" d="M14 -43h196M14 -36h196" fill="none"/>' +
       '<rect class="tb" x="6" y="-28" width="214" height="7"/><path class="tb" d="M228 -62h44l18 22v20h-62z"/><path d="M252 -56h16l12 15h-28z" fill="#2c4a78"/>' +
       '<circle class="tb" cx="40" cy="-10" r="10"/><circle class="tb" cx="64" cy="-10" r="10"/><circle class="tb" cx="180" cy="-10" r="10"/><circle class="tb" cx="262" cy="-10" r="10"/>' +

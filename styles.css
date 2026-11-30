@@ -494,7 +494,8 @@ button,input,textarea{font:inherit;color:inherit}
 /* адаптив */
 @media(max-width:1000px){
   .plate-in,.docs-in,.cut,.cont-g,.terms-top,.formbox{grid-template-columns:minmax(0,1fr)}
-  .plate--flip .plate-media{order:0}
+  /* на телефоне и планшете медиа сверху у всех плит (правило студии) */
+  .plate-media,.plate--flip .plate-media{order:-1}
   .plate--flip .plate-in{grid-template-columns:minmax(0,1fr)}
   .plate-media,.plate--flip .plate-media{justify-self:stretch;max-width:none;min-height:0;aspect-ratio:4/3}
   .draw,.plate--flip .draw{justify-self:center;aspect-ratio:auto}
@@ -517,9 +518,15 @@ button,input,textarea{font:inherit;color:inherit}
   .spec--light,.cab{grid-template-columns:minmax(0,1fr)}
   .spec--light{border-left:0}
   .spec--light li{border-right:0;border-top:1px solid var(--line-l);padding:22px 0 18px}
+  .spec.spec--light li{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:14px;align-items:center}
+  .spec--light .spec-g,.spec--light .spec-pt{width:40px;height:40px;margin:0}
+  .spec--light li>p,.spec--light li>.gost{grid-column:1/-1}
+  .spec--light h4{margin:0}
+  .spec--light li>p{margin-top:10px}
   .ftr-g{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:760px){
+  .plate-cta .hint{display:none}
   .cat-i{flex-direction:row;align-items:center;justify-content:flex-start;min-height:72px;gap:10px;padding:12px 8px 12px 10px}
   .cat-i::after{display:none}
   .cat-grid{margin-top:8px}
