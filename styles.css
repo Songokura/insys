@@ -574,3 +574,10 @@ button,input,textarea{font:inherit;color:inherit}
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
   .js .fx{opacity:1;transform:none}
 }
+
+/* credit */
+.as-credit{grid-column:1/-1;flex-basis:100%;width:100%;display:flex;justify-content:center;margin:0;padding:16px 16px 6px;font-size:13px;line-height:1.3;text-align:center}
+.as-credit a{display:inline-flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:6px 8px;color:inherit;opacity:.7;text-decoration:none;transition:opacity .2s}
+.as-credit a:hover,.as-credit a:focus-visible{opacity:1}
+.as-credit img{width:20px;height:20px;flex:none;border-radius:5px;display:block}
+.as-credit b{font-weight:700;letter-spacing:.01em}
