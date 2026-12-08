@@ -298,15 +298,23 @@
     defs += '</defs>';
     near.innerHTML = defs;
 
+    var depthLayers = {};
+    function depthLayer(svg, s) {
+      if (!depthLayers[s]) depthLayers[s] = { ex: el('g', {}, svg), fc: el('g', {}, svg) };
+      return depthLayers[s];
+    }
     function mkStack(svg, type, X, s, cls, inter) {
-      var t = TYPES[type], g = el('g', { 'class': cls }, svg), st = { type: type, t: t, X: X, s: s, k: 1, L: 1, g: g, inter: inter };
+      /* Вытяжка и торец - в разных слоях: торцы всех пачек одного ряда лежат поверх всех вытяжек,
+         иначе вытяжка выбранной (или соседней) пачки наезжает на торец соседа. */
+      var ly = depthLayer(svg, s), t = TYPES[type], g = el('g', { 'class': cls }, ly.ex), fg = el('g', { 'class': cls }, ly.fc);
+      var st = { type: type, t: t, X: X, s: s, k: 1, L: 1, g: g, fg: fg, inter: inter };
       st.vis = X < 0 ? 1 : -1;
       st.sh = el('polygon', { 'class': 'b-sh' }, g);
       st.side = el('polygon', { 'class': 'b-side' }, g);
       st.tops = t.tops.slice().sort(function (a, b) { return b.y - a.y; }).map(function (tp) {
         return { tp: tp, n: el('polygon', { 'class': tp.k === 'cyl' ? 'b-cyl' : tp.k === 'side' ? 'b-side' : 'b-top' }, g) };
       });
-      st.face = el('g', { 'class': 'face' }, g);
+      st.face = el('g', { 'class': 'face' }, fg);
       el('use', { href: '#F-' + type }, st.face);
       if (inter) {
         el('use', { href: '#F-' + type, 'class': 'glint' }, st.face);
@@ -340,17 +348,20 @@
       var x0 = -vx + 110, x1 = W - vx - 110, step = (x1 - x0) / (types.length - 1);
       items = types.map(function (t, i) { return { type: t, X: Math.round(x0 + step * i), s: 1, inter: true }; });
     }
-    items.sort(function (a, b) { return a.s - b.s; });
+    /* сначала дальний ряд, в ряду - от краёв к точке схода: вытяжка крайней пачки уходит под ближние к центру */
+    items.sort(function (a, b) { return a.s - b.s || Math.abs(b.X) - Math.abs(a.X); });
     items.forEach(function (it, i) {
       var st = mkStack(near, it.type, it.X, it.s, it.inter ? 'stack' : 'stk pl-mid', it.inter);
       if (!it.inter) return;
       st.g.setAttribute('data-row', it.type);
-      st.g.style.setProperty('--gd', (i * .55).toFixed(2) + 's');
+      st.g.style.setProperty('--gd', (i * .55).toFixed(2) + 's'); st.fg.style.setProperty('--gd', (i * .55).toFixed(2) + 's');
       st.tag = $('.tag[data-row="' + it.type + '"]', tagsBox);
-      st.g.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { SC.userT = Date.now(); setActive(st); } });
-      st.g.addEventListener('click', function () {
-        SC.userT = Date.now();
-        if (HOVER || SC.active === st) goTo(st.tag.getAttribute('href')); else setActive(st);
+      [st.g, st.fg].forEach(function (g) {
+        g.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { SC.userT = Date.now(); setActive(st); } });
+        g.addEventListener('click', function () {
+          SC.userT = Date.now();
+          if (HOVER || SC.active === st) goTo(st.tag.getAttribute('href')); else setActive(st);
+        });
       });
       SC.stacks.push(st);
     });
@@ -370,12 +381,11 @@
     if (SC.active === st) return;
     var prev = SC.active; SC.active = st || null;
     if (prev) {
-      prev.g.classList.remove('on'); if (prev.tag) prev.tag.classList.remove('on');
+      prev.g.classList.remove('on'); prev.fg.classList.remove('on'); if (prev.tag) prev.tag.classList.remove('on');
       if (!silent) tween(prev, 'k', 1, .5);
     }
     if (!st) return;
-    st.g.classList.add('on');
-    st.g.parentNode.appendChild(st.g);
+    st.g.classList.add('on'); st.fg.classList.add('on');
     var kk = st.s >= 1 ? 1.07 : 1.12;
     tween(st, 'k', kk, .6);
     var u = SC.u, sF = st.s * kk, t = st.t, tag = st.tag;
@@ -393,7 +403,7 @@
       var lr = fx + hwp + 18, ll = fx - hwp - 18 - tw;
       if (lr + tw <= SC.rw - 12 && !hit(lr)) { left = lr; side = 'r'; }
       else if (ll >= 12 && !hit(ll)) { left = ll; side = 'l'; }
-      else { st.g.classList.remove('on'); SC.active = null; tween(st, 'k', 1, .3); return false; }
+      else { st.g.classList.remove('on'); st.fg.classList.remove('on'); SC.active = null; tween(st, 'k', 1, .3); return false; }
     }
     tag.classList.toggle('tag--side', !!side);
     tag.classList.toggle('tag--side-l', side === 'l');
