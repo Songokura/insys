@@ -654,3 +654,9 @@ img.lb-m{cursor:zoom-in}
   .lb-p,.lb-n{top:auto;bottom:22px;margin-top:0}
   .lb-c{top:24px}
 }
+/* галерея с 8 кадрами: на телефоне миниатюры в два ряда по 5 (08.12.2026) */
+@media(max-width:760px){
+  .pm-g--many{--th:116px}
+  .pm-g--many .pm-th{flex-wrap:wrap;gap:8px}
+  .pm-g--many .pm-b{flex:0 0 calc(20% - 6.4px);height:54px}
+}
