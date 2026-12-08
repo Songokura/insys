@@ -460,7 +460,7 @@
 
   /* ---------- раскрытия фото сквозь сечение ---------- */
   function rvApply(box, kind, p) {
-    var c = $('.rv-clip', box), w = box.clientWidth, h = box.clientHeight, e, i;
+    var c = $('.rv-clip', box), w = c.clientWidth, h = c.clientHeight, e, i;
     if (!w || !h) return;
     if (kind === 'ring') {
       var dd = Math.min(w, h) * .46, ea = eio(clamp((p - .12) / .5)), eb = eio(clamp((p - .48) / .52));
@@ -604,6 +604,27 @@
       });
     }, { threshold: .3 });
     $$('video[data-src]').forEach(function (v) { io.observe(v); });
+  }
+  /* ---------- галереи в плитах: миниатюры переключают главный кадр ---------- */
+  function initGal() {
+    $$('.pm-g').forEach(function (g) {
+      var bs = $$('.pm-b', g), items = $$('.pm-s,.pm-cap', g), vis = false;
+      var vids = function () {
+        $$('video.pm-s', g).forEach(function (v) {
+          if (vis && v.classList.contains('on')) {
+            if (!v.src) v.src = v.dataset.gsrc;
+            if (!RM) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+          } else if (!v.paused) v.pause();
+        });
+      };
+      var show = function (k) {
+        items.forEach(function (el) { el.classList.toggle('on', el.dataset.k === k); });
+        bs.forEach(function (b) { var on = b.dataset.k === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+        vids();
+      };
+      bs.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.k); }); });
+      if ('IntersectionObserver' in window) new IntersectionObserver(function (en) { vis = en[0].isIntersecting; vids(); }, { threshold: .3 }).observe(g);
+    });
   }
   function initRail() {
     $$('.rail').forEach(function (r) {
@@ -758,6 +779,7 @@
     buildRoute();
     initVideo();
     initRail();
+    initGal();
     initCut();
     initForm();
     initMotion();
