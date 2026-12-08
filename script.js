@@ -636,6 +636,127 @@
       if ('IntersectionObserver' in window) new IntersectionObserver(function (en) { vis = en[0].isIntersecting; vids(); }, { threshold: .3 }).observe(g);
     });
   }
+  /* ---------- обрезка по точке интереса: data-fc="x y" (доли кадра) держит главный объект в окне при любой пропорции ---------- */
+  function fitFocus(m) {
+    var f = (m.dataset.fc || '').split(' ').map(parseFloat), bw = m.clientWidth, bh = m.clientHeight;
+    var nw = m.naturalWidth || m.videoWidth || +m.getAttribute('width'), nh = m.naturalHeight || m.videoHeight || +m.getAttribute('height');
+    if (!bw || !bh || !nw || !nh || f.length < 2) return;
+    var sc = Math.max(bw / nw, bh / nh), dw = nw * sc, dh = nh * sc;
+    var ax = function (fr, d, b) { var o = d - b; return o < 1 ? 50 : clamp((fr * d - b / 2) / o) * 100; };
+    m.style.objectPosition = f1(ax(f[0], dw, bw)) + '% ' + f1(ax(f[1], dh, bh)) + '%';
+  }
+  function initFocus() {
+    var list = $$('[data-fc]'), q = false;
+    var all = function () { q = false; list.forEach(fitFocus); };
+    list.forEach(function (m) { fitFocus(m); m.addEventListener('load', function () { fitFocus(m); }); m.addEventListener('loadedmetadata', function () { fitFocus(m); }); });
+    window.addEventListener('resize', function () { if (!q) { q = true; requestAnimationFrame(all); } });
+    window.addEventListener('load', all);
+  }
+
+  /* ---------- просмотр фото и видео на весь экран ---------- */
+  function initLightbox() {
+    var dlg = d.createElement('dialog');
+    dlg.className = 'lb';
+    dlg.setAttribute('aria-label', 'Просмотр');
+    dlg.innerHTML = '<div class="lb-st"></div><p class="lb-cap"></p><span class="lb-c"></span>' +
+      '<button type="button" class="lb-b lb-x" aria-label="Закрыть"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 5l14 14M19 5L5 19"/></svg></button>' +
+      '<button type="button" class="lb-b lb-p" aria-label="Назад"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M15 4l-8 8 8 8"/></svg></button>' +
+      '<button type="button" class="lb-b lb-n" aria-label="Вперёд"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M9 4l8 8-8 8"/></svg></button>';
+    d.body.appendChild(dlg);
+    var stg = $('.lb-st', dlg), cap = $('.lb-cap', dlg), cnt = $('.lb-c', dlg), bp = $('.lb-p', dlg), bn = $('.lb-n', dlg);
+    var G = [], i = 0, zoom = false;
+
+    function item(m, c) {
+      var v = m.tagName === 'VIDEO';
+      return { v: v, src: v ? (m.dataset.gsrc || m.dataset.src || m.currentSrc) : (m.currentSrc || m.src), poster: v ? m.poster : '', alt: m.alt || '', capEl: c };
+    }
+    function render() {
+      var it = G[i]; zoom = false; stg.classList.remove('zoom');
+      stg.innerHTML = '';
+      var m;
+      if (it.v) { m = d.createElement('video'); m.controls = true; m.playsInline = true; m.autoplay = true; m.poster = it.poster; m.src = it.src; }
+      else { m = d.createElement('img'); m.src = it.src; m.alt = it.alt; m.decoding = 'async'; }
+      m.className = 'lb-m'; stg.appendChild(m);
+      var t = it.capEl ? it.capEl.textContent.trim() : it.alt;
+      cap.textContent = t; cap.hidden = !t;
+      cnt.textContent = G.length > 1 ? (i + 1) + ' / ' + G.length : '';
+      bp.hidden = bn.hidden = G.length < 2;
+    }
+    function go(dir) { if (G.length < 2) return; i = (i + dir + G.length) % G.length; render(); }
+    function open(group, k) {
+      G = group; i = k || 0; render();
+      $$('video').forEach(function (v) { if (!dlg.contains(v) && !v.paused) v.pause(); });
+      if (lenis) lenis.stop();
+      d.documentElement.classList.add('lb-open');
+      dlg.showModal();
+    }
+    dlg.addEventListener('close', function () {
+      stg.innerHTML = ''; if (lenis) lenis.start(); d.documentElement.classList.remove('lb-open');
+      window.dispatchEvent(new Event('scroll'));
+    });
+    $('.lb-x', dlg).addEventListener('click', function () { dlg.close(); });
+    bp.addEventListener('click', function () { go(-1); });
+    bn.addEventListener('click', function () { go(1); });
+    dlg.addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1); });
+    /* клик по пустому полю закрывает, по фото - приближает в точке нажатия, движение мыши ведёт кадр */
+    stg.addEventListener('click', function (e) {
+      var m = $('.lb-m', stg);
+      if (e.target === stg) { dlg.close(); return; }
+      if (!m || m.tagName !== 'IMG' || moved) return;
+      zoom = !zoom; stg.classList.toggle('zoom', zoom);
+      pan(e);
+    });
+    function pan(e) {
+      var m = $('.lb-m', stg); if (!m) return;
+      var r = m.getBoundingClientRect();
+      if (!zoom) { m.style.transformOrigin = ''; return; }
+      m.style.transformOrigin = f1(clamp((e.clientX - r.left) / r.width) * 100) + '% ' + f1(clamp((e.clientY - r.top) / r.height) * 100) + '%';
+    }
+    stg.addEventListener('mousemove', function (e) { if (zoom) pan(e); });
+    /* свайп: листать, а в приближении - вести кадр пальцем */
+    var sx = 0, sy = 0, moved = false;
+    stg.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; moved = false; }, { passive: true });
+    stg.addEventListener('touchmove', function (e) {
+      if (zoom && e.touches.length === 1) { pan(e.touches[0]); moved = true; }
+    }, { passive: true });
+    stg.addEventListener('touchend', function (e) {
+      if (zoom || e.touches.length) return;
+      var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) { moved = true; go(dx < 0 ? 1 : -1); setTimeout(function () { moved = false; }, 300); }
+    });
+
+    function bind(box, getGroup) {
+      box.classList.add('lbz');
+      box.setAttribute('role', 'button'); box.setAttribute('tabindex', '0');
+      box.setAttribute('aria-label', 'Открыть на весь экран');
+      var run = function () { var g = getGroup(); if (g && g.list.length) open(g.list, g.k); };
+      box.addEventListener('click', function (e) { if (e.target.closest('a,button')) return; run(); });
+      box.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); run(); } });
+    }
+    /* галереи плит: группа - кадры плиты, без чертежа */
+    $$('.pm-g').forEach(function (g) {
+      var box = $('.rv-clip,.pm-st', g);
+      bind(box, function () {
+        var ms = $$('img.pm-s,video.pm-s', g), on = $('.pm-s.on', g), list = [], k = 0;
+        ms.forEach(function (m) {
+          if (m === on) k = list.length;
+          list.push(item(m, $('.pm-cap[data-k="' + m.dataset.k + '"]', g)));
+        });
+        if (!on || on.classList.contains('draw')) return null;
+        return { list: list, k: k };
+      });
+    });
+    /* условия поставки и металлоконструкции: группа - все кадры блока */
+    function blockGroup(cards, pick) {
+      cards.forEach(function (c, n) {
+        bind(c, function () { return { list: cards.map(pick), k: n }; });
+      });
+    }
+    var tm = $$('.terms-media .ph');
+    blockGroup(tm, function (c) { return item($('img,video', c), $('figcaption', c)); });
+    var mk = $$('.mk-f--main,.mk-c');
+    blockGroup(mk, function (c) { return item($('img,video', c), $('figcaption,span', c)); });
+  }
   function initRail() {
     $$('.rail').forEach(function (r) {
       var t = $('.rail-t', r), p = $('.rail-b--p', r), n = $('.rail-b--n', r);
@@ -790,6 +911,8 @@
     initVideo();
     initRail();
     initGal();
+    initFocus();
+    initLightbox();
     initCut();
     initForm();
     initMotion();
